@@ -12,7 +12,6 @@ import {
   startBettingPhase,
   setPlayerOnline,
   startPresenceHeartbeat,
-  triggerBettingTimeout,
   applyMoneyIfNeeded,
   triggerAutoRestart,
   autoStandOfflinePlayers,
@@ -62,14 +61,6 @@ export function GameTable({ playerName }: GameTableProps) {
   }, [game, playerName]);
 
   useEffect(() => {
-    if (!game || game.status !== 'betting' || !game.bettingEndsAt) return;
-    const delay = game.bettingEndsAt - Date.now();
-    if (delay <= 0) { triggerBettingTimeout(game); return; }
-    const t = setTimeout(() => triggerBettingTimeout(game), delay + 500);
-    return () => clearTimeout(t);
-  }, [game?.status, game?.bettingEndsAt]);
-
-  useEffect(() => {
     if (!game || game.status !== 'results') { resultsHandledRef.current = false; return; }
     if (resultsHandledRef.current) return;
     resultsHandledRef.current = true;
@@ -107,7 +98,7 @@ export function GameTable({ playerName }: GameTableProps) {
 
   const myPlayerData  = playersData[playerName];
   const myMoney       = myPlayerData?.money ?? 0;
-  const myRoundData   = game?.players[playerName];
+  const myRoundData   = game?.players?.[playerName];
   const gameStatus    = game?.status ?? 'waiting';
   const isInRound     = !!myRoundData;
   const myCards       = myRoundData?.cards ?? [];
@@ -231,7 +222,7 @@ export function GameTable({ playerName }: GameTableProps) {
             key={name}
             name={name}
             money={playersData[name]?.money ?? 0}
-            roundData={game?.players[name]}
+            roundData={game?.players?.[name]}
             isCurrentPlayer={name === playerName}
             isOnline={onlinePlayers.includes(name)}
             gameStatus={gameStatus}
@@ -272,7 +263,6 @@ export function GameTable({ playerName }: GameTableProps) {
                 currentMoney={myMoney}
                 currentBet={myRoundData.bet}
                 betPlaced={myRoundData.betPlaced}
-                bettingEndsAt={game?.bettingEndsAt}
               />
             </motion.div>
           )}

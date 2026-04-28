@@ -49,19 +49,6 @@ export function ActionButtons({ playerName, currentMoney, currentBet, cardCount,
 
       {/* Buttons */}
       <div className="flex gap-3">
-        {/* HIT */}
-        <button
-          onClick={() => handle('hit')}
-          disabled={!!loading}
-          className="flex flex-col items-center gap-0.5 px-7 py-3 rounded-xl font-black text-white text-lg disabled:opacity-50 transition-all active:translate-y-0.5"
-          style={{
-            background: 'linear-gradient(180deg, #22c55e 0%, #15803d 100%)',
-            boxShadow: loading ? '0 2px 0 #14532d' : '0 5px 0 #14532d, 0 7px 14px rgba(0,0,0,0.4)',
-          }}
-        >
-          {loading === 'hit' ? '...' : 'HIT'}
-        </button>
-
         {/* STAND */}
         <button
           onClick={() => handle('stand')}
@@ -73,6 +60,19 @@ export function ActionButtons({ playerName, currentMoney, currentBet, cardCount,
           }}
         >
           {loading === 'stand' ? '...' : 'STAND'}
+        </button>
+
+        {/* HIT */}
+        <button
+          onClick={() => handle('hit')}
+          disabled={!!loading}
+          className="flex flex-col items-center gap-0.5 px-14 py-3 rounded-xl font-black text-white text-lg disabled:opacity-50 transition-all active:translate-y-0.5"
+          style={{
+            background: 'linear-gradient(180deg, #22c55e 0%, #15803d 100%)',
+            boxShadow: loading ? '0 2px 0 #14532d' : '0 5px 0 #14532d, 0 7px 14px rgba(0,0,0,0.4)',
+          }}
+        >
+          {loading === 'hit' ? '...' : 'HIT'}
         </button>
 
         {/* DOUBLE */}

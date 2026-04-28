@@ -19,21 +19,11 @@ interface BettingPanelProps {
   currentMoney: number;
   currentBet: number;
   betPlaced: boolean;
-  bettingEndsAt?: number;
 }
 
-export function BettingPanel({ playerName, currentMoney, currentBet, betPlaced, bettingEndsAt }: BettingPanelProps) {
-  const [bet, setBet] = useState(currentBet || 100);
+export function BettingPanel({ playerName, currentMoney, currentBet, betPlaced }: BettingPanelProps) {
+  const [bet, setBet] = useState(0);
   const [placing, setPlacing] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(15);
-
-  useEffect(() => {
-    if (!bettingEndsAt) return;
-    const update = () => setTimeLeft(Math.max(0, Math.ceil((bettingEndsAt - Date.now()) / 1000)));
-    update();
-    const iv = setInterval(update, 400);
-    return () => clearInterval(iv);
-  }, [bettingEndsAt]);
 
   const addChip = (amount: number) => {
     if (betPlaced || placing) return;
@@ -49,8 +39,6 @@ export function BettingPanel({ playerName, currentMoney, currentBet, betPlaced, 
     setPlacing(false);
   };
 
-  const isUrgent = timeLeft <= 5;
-
   if (betPlaced) {
     return (
       <motion.div
@@ -63,7 +51,7 @@ export function BettingPanel({ playerName, currentMoney, currentBet, betPlaced, 
         <div className="font-black text-3xl" style={{ color: '#FFD700' }}>
           {bet.toLocaleString('de-DE')} €
         </div>
-        <div className="text-gray-500 text-xs">Warte auf andere Spieler... {timeLeft}s</div>
+        <div className="text-gray-500 text-xs">Warte auf andere Spieler…</div>
       </motion.div>
     );
   }
@@ -76,16 +64,12 @@ export function BettingPanel({ playerName, currentMoney, currentBet, betPlaced, 
       style={{ background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(212,175,55,0.25)' }}
     >
       {/* Bet display + timer */}
-      <div className="flex items-center gap-3 w-full justify-between">
-        <div>
+      <div className="flex items-center gap-3 w-full justify-center">
+        <div className="text-center">
           <div className="text-gray-500 text-[10px] uppercase tracking-widest">Einsatz</div>
           <div className="font-black text-2xl" style={{ color: '#FFD700' }}>
             {bet.toLocaleString('de-DE')} €
           </div>
-        </div>
-        <div className={`px-3 py-1 rounded-full font-black text-sm ${isUrgent ? 'animate-pulse bg-red-700/80 text-white' : 'text-gray-400'}`}
-          style={!isUrgent ? { background: 'rgba(255,255,255,0.07)' } : {}}>
-          {timeLeft}s
         </div>
       </div>
 

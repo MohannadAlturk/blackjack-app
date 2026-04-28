@@ -11,7 +11,6 @@ import {
 } from '@/types/game';
 
 const INITIAL_MONEY = 10000;
-const BETTING_DURATION_MS = 25000;
 const RESULTS_DISPLAY_MS = 3000;
 
 // ─── Player management ───────────────────────────────────────────────
@@ -59,12 +58,11 @@ export async function startBettingPhase(onlinePlayers: PlayerName[]) {
     startingMoney[name] = moneySnap.val() ?? INITIAL_MONEY;
   }
 
-  const bettingEndsAt = Date.now() + BETTING_DURATION_MS;
   const players: Partial<Record<PlayerName, PlayerRoundData>> = {};
   for (const name of onlinePlayers) {
     players[name] = {
       cards: [],
-      bet: 100,
+      bet: 0,
       betPlaced: false,
       status: 'betting',
     };
@@ -79,7 +77,6 @@ export async function startBettingPhase(onlinePlayers: PlayerName[]) {
     deck: [],
     dealerCards: [],
     players,
-    bettingEndsAt,
     startingMoney,
     moneyApplied: false,
   });
@@ -109,20 +106,6 @@ export async function placeBet(playerName: PlayerName, bet: number) {
   });
 }
 
-export async function triggerBettingTimeout(game: GameState) {
-  await runTransaction(ref(db, 'game'), (currentGame: GameState | null) => {
-    if (!currentGame || currentGame.status !== 'betting') return currentGame;
-
-    const players = { ...currentGame.players };
-    for (const name of Object.keys(players) as PlayerName[]) {
-      const p = players[name];
-      if (p && !p.betPlaced) {
-        players[name] = { ...p, betPlaced: true };
-      }
-    }
-    return dealCards({ ...currentGame, players });
-  });
-}
 
 function dealCards(game: GameState): GameState {
   const deck = createDeck();
@@ -141,13 +124,15 @@ function dealCards(game: GameState): GameState {
   const dealerCards: Card[] = [deck[idx++], { ...deck[idx++], faceDown: true }];
   const remainingDeck = deck.slice(idx);
 
-  return {
+  const newGame: GameState = {
     ...game,
     status: 'playing',
     deck: remainingDeck,
     dealerCards,
     players,
   };
+
+  return checkAllDone(newGame);
 }
 
 // ─── Player actions ──────────────────────────────────────────────────
@@ -342,6 +327,17 @@ export async function triggerAutoRestart(onlinePlayers: PlayerName[]) {
 }
 
 // ─── Admin ───────────────────────────────────────────────────────────
+
+export async function resetGame() {
+  await set(ref(db, 'game'), {
+    status: 'waiting',
+    round: 0,
+    deck: [],
+    dealerCards: [],
+    players: {},
+    moneyApplied: false,
+  });
+}
 
 export async function adminSetMoney(playerName: PlayerName, amount: number, mode: 'add' | 'set') {
   if (mode === 'set') {

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { PlayerName, PLAYER_NAMES } from '@/types/game';
 import { usePlayersData } from '@/hooks/usePlayersData';
-import { adminSetMoney } from '@/firebase/gameActions';
+import { adminSetMoney, resetGame } from '@/firebase/gameActions';
 
 export default function AdminPage() {
   const playersData = usePlayersData();
@@ -146,6 +146,17 @@ export default function AdminPage() {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Reset game */}
+        <div className="mt-4">
+          <button
+            onClick={async () => { await resetGame(); setMessage('✓ Spiel zurückgesetzt'); }}
+            className="w-full py-3 rounded-xl font-black text-white text-sm transition-all active:scale-95"
+            style={{ background: 'rgba(220,38,38,0.25)', border: '1px solid rgba(220,38,38,0.4)' }}
+          >
+            🔄 Spiel zurücksetzen
+          </button>
         </div>
 
         <div className="mt-4 text-center">
