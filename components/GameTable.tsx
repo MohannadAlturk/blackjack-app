@@ -115,6 +115,8 @@ export function GameTable({ playerName }: GameTableProps) {
   const isMyTurn      = gameStatus === 'playing' && myRoundData?.status === 'playing';
   const isDealer      = gameStatus === 'dealer';
   const canStart      = gameStatus === 'waiting' && onlinePlayers.length > 0;
+  const myResult      = gameStatus === 'results' ? myRoundData?.status : null;
+  const myPayout      = myRoundData?.payout;
 
   // Current player always in center
   const orderedPlayers: PlayerName[] = [
@@ -129,6 +131,56 @@ export function GameTable({ playerName }: GameTableProps) {
       overflow: 'hidden',
       background: 'radial-gradient(ellipse at 50% 10%, #1a6040 0%, #0d3d28 40%, #061a11 80%, #030e09 100%)',
     }}>
+      {/* ── Centered win overlay ── */}
+      <AnimatePresence>
+        {myResult && (myResult === 'won' || myResult === 'blackjack' || myResult === 'lost' || myResult === 'bust' || myResult === 'push') && (
+          <motion.div
+            key={myResult}
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.8 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
+          >
+            <div className="flex flex-col items-center gap-2 px-10 py-6 rounded-3xl text-center"
+              style={{
+                background: myResult === 'won' || myResult === 'blackjack'
+                  ? 'rgba(0,0,0,0.82)'
+                  : myResult === 'lost' || myResult === 'bust'
+                  ? 'rgba(0,0,0,0.82)'
+                  : 'rgba(0,0,0,0.75)',
+                border: myResult === 'won' || myResult === 'blackjack'
+                  ? '2px solid #D4AF37'
+                  : myResult === 'lost' || myResult === 'bust'
+                  ? '2px solid rgba(220,38,38,0.6)'
+                  : '2px solid rgba(255,255,255,0.15)',
+                boxShadow: myResult === 'won' || myResult === 'blackjack'
+                  ? '0 0 60px rgba(212,175,55,0.4), 0 0 120px rgba(212,175,55,0.15)'
+                  : '0 8px 40px rgba(0,0,0,0.6)',
+              }}>
+              {myResult === 'blackjack' && (
+                <div className="animate-shimmer-gold font-black text-4xl tracking-wider">BLACKJACK!</div>
+              )}
+              {myResult === 'won' && (
+                <div className="font-black text-4xl text-green-400 tracking-wide">GEWONNEN! 🏆</div>
+              )}
+              {(myResult === 'lost' || myResult === 'bust') && (
+                <div className="font-black text-3xl text-red-500">{myResult === 'bust' ? 'BUST!' : 'VERLOREN'}</div>
+              )}
+              {myResult === 'push' && (
+                <div className="font-black text-3xl text-gray-400">UNENTSCHIEDEN</div>
+              )}
+              {myPayout !== undefined && (
+                <div className={`font-black text-3xl ${myPayout > 0 ? 'text-green-400' : myPayout < 0 ? 'text-red-400' : 'text-gray-400'}`}>
+                  {myPayout > 0 ? `+${myPayout.toLocaleString('de-DE')} €` :
+                   myPayout < 0 ? `${myPayout.toLocaleString('de-DE')} €` : '±0 €'}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Felt texture overlay */}
       <div className="fixed inset-0 pointer-events-none opacity-[0.035]" style={{
         backgroundImage: `repeating-linear-gradient(0deg, rgba(255,255,255,0.5) 0px, rgba(255,255,255,0.5) 1px, transparent 1px, transparent 4px),
