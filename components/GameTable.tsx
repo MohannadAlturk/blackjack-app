@@ -186,7 +186,8 @@ export function GameTable({ playerName }: GameTableProps) {
       </div>
 
       {/* ── Action area ── */}
-      <div className="flex-1 flex flex-col items-center justify-end px-4 pb-8 pt-4">
+      <div className="flex-1 flex flex-col items-center justify-end px-4 pt-4"
+        style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom, 2rem))' }}>
         <AnimatePresence mode="wait">
 
           {/* Waiting */}
