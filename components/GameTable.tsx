@@ -124,7 +124,9 @@ export function GameTable({ playerName }: GameTableProps) {
   ];
 
   return (
-    <div className="flex flex-col min-h-screen" style={{
+    <div className="flex flex-col" style={{
+      height: '100dvh',
+      overflow: 'hidden',
       background: 'radial-gradient(ellipse at 50% 10%, #1a6040 0%, #0d3d28 40%, #061a11 80%, #030e09 100%)',
     }}>
       {/* Felt texture overlay */}
