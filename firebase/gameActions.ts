@@ -1,5 +1,5 @@
 import { db } from './config';
-import { ref, get, set, update, runTransaction } from 'firebase/database';
+import { ref, get, set, update, runTransaction, onValue, onDisconnect } from 'firebase/database';
 import { createDeck, calculateHandValue, isBlackjack, isBust, dealerShouldHit } from '@/lib/blackjack';
 import {
   PlayerName,
@@ -29,43 +29,56 @@ export async function initializePlayers() {
 }
 
 export async function setPlayerOnline(name: PlayerName, online: boolean) {
-  await update(ref(db, `players/${name}`), {
-    online,
-    lastSeen: Date.now(),
-  });
+  await update(ref(db, `players/${name}`), { online, lastSeen: Date.now() });
 }
 
+// Uses Firebase's .info/connected to register onDisconnect server-side.
+// When the browser closes / network drops, Firebase immediately sets online: false
+// on the server — no waiting for the heartbeat timeout.
 export function startPresenceHeartbeat(name: PlayerName): () => void {
+  const playerRef = ref(db, `players/${name}`);
+  const connectedRef = ref(db, '.info/connected');
+
+  const unsub = onValue(connectedRef, snap => {
+    if (!snap.val()) return; // offline — can't write
+    // Re-register each time we (re)connect so it survives network blips
+    onDisconnect(playerRef).update({ online: false, lastSeen: Date.now() });
+    update(playerRef, { online: true, lastSeen: Date.now() });
+  });
+
   const interval = setInterval(() => {
-    update(ref(db, `players/${name}`), { lastSeen: Date.now() });
+    update(playerRef, { lastSeen: Date.now() });
   }, 5000);
-  return () => clearInterval(interval);
+
+  return () => { unsub(); clearInterval(interval); };
 }
 
 // ─── Game start ──────────────────────────────────────────────────────
 
-export async function startBettingPhase(onlinePlayers: PlayerName[]) {
-  if (onlinePlayers.length === 0) return;
-
-  const snap = await get(ref(db, 'game/status'));
-  const currentStatus = snap.val();
+export async function startBettingPhase() {
+  const statusSnap = await get(ref(db, 'game/status'));
+  const currentStatus = statusSnap.val();
   if (currentStatus === 'betting' || currentStatus === 'playing' || currentStatus === 'dealer') return;
 
-  // Read current money for all players
+  // Read online players directly from Firebase (most up-to-date)
+  const OFFLINE_THRESHOLD = 12000;
+  const playersSnap = await get(ref(db, 'players'));
+  const playersData = playersSnap.val() || {};
+  const onlinePlayers: PlayerName[] = PLAYER_NAMES.filter(name => {
+    const p = playersData[name];
+    return p?.online && Date.now() - (p?.lastSeen ?? 0) < OFFLINE_THRESHOLD;
+  });
+
+  if (onlinePlayers.length === 0) return;
+
   const startingMoney: Partial<Record<PlayerName, number>> = {};
   for (const name of onlinePlayers) {
-    const moneySnap = await get(ref(db, `players/${name}/money`));
-    startingMoney[name] = moneySnap.val() ?? INITIAL_MONEY;
+    startingMoney[name] = playersData[name]?.money ?? INITIAL_MONEY;
   }
 
   const players: Partial<Record<PlayerName, PlayerRoundData>> = {};
   for (const name of onlinePlayers) {
-    players[name] = {
-      cards: [],
-      bet: 0,
-      betPlaced: false,
-      status: 'betting',
-    };
+    players[name] = { cards: [], bet: 0, betPlaced: false, status: 'betting' };
   }
 
   const roundSnap = await get(ref(db, 'game/round'));
@@ -307,9 +320,36 @@ export async function applyMoneyIfNeeded(game: GameState) {
   }
 }
 
+// ─── Remove offline players who haven't bet ──────────────────────────
+
+export async function removeOfflineBettors(offlinePlayers: PlayerName[]) {
+  await runTransaction(ref(db, 'game'), (game: GameState | null) => {
+    if (!game || game.status !== 'betting') return game;
+
+    const players = { ...game.players };
+    let changed = false;
+
+    for (const name of offlinePlayers) {
+      const p = players[name];
+      if (p && !p.betPlaced) {
+        delete players[name];
+        changed = true;
+      }
+    }
+
+    if (!changed) return game;
+    if (Object.keys(players).length === 0) return { ...game, status: 'waiting', players };
+
+    const allBet = Object.values(players).every(p => p?.betPlaced);
+    if (allBet) return dealCards({ ...game, players });
+
+    return { ...game, players };
+  });
+}
+
 // ─── Auto-restart ────────────────────────────────────────────────────
 
-export async function triggerAutoRestart(onlinePlayers: PlayerName[]) {
+export async function triggerAutoRestart() {
   let transitioned = false;
   await runTransaction(ref(db, 'game/status'), (status: string | null) => {
     if (status !== 'results') return status;
@@ -319,11 +359,53 @@ export async function triggerAutoRestart(onlinePlayers: PlayerName[]) {
 
   if (!transitioned) return;
 
-  if (onlinePlayers.length > 0) {
-    await startBettingPhase(onlinePlayers);
-  } else {
-    await set(ref(db, 'game/status'), 'waiting');
+  await startBettingPhase();
+}
+
+// ─── Session-Reset wenn alle offline ─────────────────────────────────
+
+export async function resetIfAllOffline() {
+  const OFFLINE_THRESHOLD = 12000;
+
+  // Nochmal aus Firebase prüfen ob wirklich alle offline sind
+  const playersSnap = await get(ref(db, 'players'));
+  const playersData = playersSnap.val() || {};
+  const anyOnline = PLAYER_NAMES.some(name => {
+    const p = playersData[name];
+    return p?.online && Date.now() - (p?.lastSeen ?? 0) < OFFLINE_THRESHOLD;
+  });
+  if (anyOnline) return;
+
+  const gameSnap = await get(ref(db, 'game'));
+  const game = gameSnap.val() as GameState | null;
+  if (!game || game.status === 'waiting') return;
+
+  // Verluste anwenden für Spieler die schon gesetzt hatten
+  const moneyUpdates: Record<string, number> = {};
+  if (game.players && !game.moneyApplied) {
+    for (const name of PLAYER_NAMES) {
+      const p = game.players[name as PlayerName];
+      if (p?.betPlaced && p.bet > 0) {
+        const startMoney = game.startingMoney?.[name as PlayerName] ?? INITIAL_MONEY;
+        moneyUpdates[`players/${name}/money`] = Math.max(0, startMoney - p.bet);
+      }
+    }
   }
+
+  const updates: Record<string, unknown> = { ...moneyUpdates };
+  if (Object.keys(moneyUpdates).length > 0) {
+    await update(ref(db), updates);
+  }
+
+  // Tisch komplett resetten
+  await set(ref(db, 'game'), {
+    status: 'waiting',
+    round: 0,
+    deck: [],
+    dealerCards: [],
+    players: {},
+    moneyApplied: false,
+  });
 }
 
 // ─── Admin ───────────────────────────────────────────────────────────

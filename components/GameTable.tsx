@@ -15,6 +15,8 @@ import {
   applyMoneyIfNeeded,
   triggerAutoRestart,
   autoStandOfflinePlayers,
+  removeOfflineBettors,
+  resetIfAllOffline,
   initializePlayers,
 } from '@/firebase/gameActions';
 import { calculateHandValue } from '@/lib/blackjack';
@@ -22,7 +24,7 @@ import { sounds } from '@/lib/sounds';
 
 interface GameTableProps { playerName: PlayerName; }
 
-const OFFLINE_THRESHOLD = 12000;
+const OFFLINE_THRESHOLD = 6000; // backup; onDisconnect handles instant cleanup
 
 export function GameTable({ playerName }: GameTableProps) {
   const { game, loading } = useGameState();
@@ -50,7 +52,7 @@ export function GameTable({ playerName }: GameTableProps) {
     const prev = prevStatusRef.current;
     prevStatusRef.current = game.status;
     if (prev === 'playing' && game.status === 'results') {
-      const r = game.players[playerName];
+      const r = game.players?.[playerName];
       if (r) setTimeout(() => {
         if (r.status === 'won') sounds.win();
         else if (r.status === 'blackjack') sounds.blackjack();
@@ -74,16 +76,33 @@ export function GameTable({ playerName }: GameTableProps) {
     const t = setTimeout(async () => {
       if (autoRestartRef.current) return;
       autoRestartRef.current = true;
-      await triggerAutoRestart(onlinePlayers);
+      await triggerAutoRestart();
     }, Math.max(0, delay));
     return () => clearTimeout(t);
   }, [game?.status, game?.autoStartAt]);
 
+  // Wenn alle offline → nach 3s Tisch resetten
+  useEffect(() => {
+    if (onlinePlayers.length > 0) return;
+    const timer = setTimeout(() => resetIfAllOffline(), 3000);
+    return () => clearTimeout(timer);
+  }, [onlinePlayers.length]);
+
+  // Sofort wenn jemand offline geht: auto-stand während playing
   useEffect(() => {
     if (!game || game.status !== 'playing') return;
-    const iv = setInterval(() => autoStandOfflinePlayers(onlinePlayers), 5000);
-    return () => clearInterval(iv);
-  }, [game?.status, onlinePlayers.join(',')]);
+    autoStandOfflinePlayers(onlinePlayers);
+  }, [onlinePlayers.join(',')]);
+
+  // Sofort wenn jemand offline geht: rausschmeißen wenn noch kein Bet während betting
+  useEffect(() => {
+    if (!game || game.status !== 'betting') return;
+    const offlineUnbet = PLAYER_NAMES.filter(name => {
+      const r = game.players?.[name];
+      return r && !r.betPlaced && !onlinePlayers.includes(name);
+    });
+    if (offlineUnbet.length > 0) removeOfflineBettors(offlineUnbet);
+  }, [onlinePlayers.join(',')]);
 
   if (loading || !playersData) {
     return (
@@ -109,11 +128,14 @@ export function GameTable({ playerName }: GameTableProps) {
   const myResult      = gameStatus === 'results' ? myRoundData?.status : null;
   const myPayout      = myRoundData?.payout;
 
-  // Current player always in center
+  // Current player always in center; others only shown if online or in current round
+  const visibleOthers = PLAYER_NAMES.filter(n =>
+    n !== playerName && (onlinePlayers.includes(n) || !!game?.players?.[n])
+  );
   const orderedPlayers: PlayerName[] = [
-    ...PLAYER_NAMES.filter(n => n !== playerName).slice(0, 1),
+    ...visibleOthers.slice(0, 1),
     playerName,
-    ...PLAYER_NAMES.filter(n => n !== playerName).slice(1),
+    ...visibleOthers.slice(1),
   ];
 
   return (
@@ -216,7 +238,7 @@ export function GameTable({ playerName }: GameTableProps) {
       </div>
 
       {/* ── Player seats ── */}
-      <div className="grid grid-cols-3 gap-2 px-2 flex-shrink-0">
+      <div className={`grid gap-2 px-2 flex-shrink-0 ${orderedPlayers.length === 1 ? 'grid-cols-1 max-w-[180px] mx-auto' : orderedPlayers.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {orderedPlayers.map(name => (
           <PlayerSection
             key={name}
@@ -243,7 +265,7 @@ export function GameTable({ playerName }: GameTableProps) {
                 {onlinePlayers.length === 0 ? 'Keine Spieler online' : `${onlinePlayers.join(', ')} am Tisch`}
               </p>
               {canStart && (
-                <button onClick={() => startBettingPhase(onlinePlayers)}
+                <button onClick={() => startBettingPhase()}
                   className="px-10 py-4 rounded-2xl font-black text-black text-lg tracking-wide transition-all active:scale-95"
                   style={{
                     background: 'linear-gradient(135deg, #FFD700, #D4AF37)',

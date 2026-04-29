@@ -30,8 +30,8 @@ export default function HomePage() {
   };
 
   return (
-    <main className="flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden"
-      style={{ height: '100dvh', background: 'radial-gradient(ellipse at 50% 40%, #0f4a32 0%, #072416 50%, #030f09 100%)' }}>
+    <main className="flex flex-col items-center justify-center px-4 py-10 relative"
+      style={{ minHeight: '100dvh', background: 'radial-gradient(ellipse at 50% 40%, #0f4a32 0%, #072416 50%, #030f09 100%)' }}>
 
       {/* Felt texture */}
       <div className="absolute inset-0 pointer-events-none opacity-[0.04]" style={{
